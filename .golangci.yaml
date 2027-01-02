@@ -150,6 +150,12 @@ linters:
       expected-actual:
         pattern: ^want
 
+    testpackage:
+      # The default skips export_test.go and *_internal_test.go. No file name
+      # matches this pattern, so the linter checks every test file outside
+      # package main.
+      skip-regexp: ^$
+
     sloglint:
       attr-only: true
       static-msg: true
