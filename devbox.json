@@ -8,7 +8,7 @@
     "prettier": "3.10.3",
     "commitlint": "21.0.0",
     "gcc": {
-      "version": "16.1.0",
+      "version": "16.2.0",
       "platforms": ["aarch64-linux", "x86_64-linux"]
     },
     "github:dagger/nix/0ce5502fb0082a7036c8bdebe874f25632ba19e7#packages.aarch64-darwin.dagger": {
