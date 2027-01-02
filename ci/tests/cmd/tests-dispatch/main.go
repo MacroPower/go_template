@@ -49,6 +49,7 @@ var functions = []functionSpec{
 	{Name: "testBinary", Receiver: "Tests", FnName: "TestBinary", Args: map[string]argumentSpec{}},
 	{Name: "testBuildDist", Receiver: "Tests", FnName: "TestBuildDist", Args: map[string]argumentSpec{}},
 	{Name: "testBuildImageMetadata", Receiver: "Tests", FnName: "TestBuildImageMetadata", Args: map[string]argumentSpec{}},
+	{Name: "testImageRuns", Receiver: "Tests", FnName: "TestImageRuns", Args: map[string]argumentSpec{}},
 }
 
 func main() {

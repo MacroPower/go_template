@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"dagger.io/dagger/core"
 	"golang.org/x/sync/errgroup"
 
 	"dagger/tests/internal/dagger/clients/ci"
@@ -25,6 +26,7 @@ func (m *Tests) All(ctx context.Context) error {
 
 	g.Go(func() error { return m.TestBuildDist(ctx) })
 	g.Go(func() error { return m.TestBuildImageMetadata(ctx) })
+	g.Go(func() error { return m.TestImageRuns(ctx) })
 	g.Go(func() error { return m.TestBinary(ctx) })
 
 	return g.Wait()
@@ -109,6 +111,42 @@ func (m *Tests) TestBuildImageMetadata(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// TestImageRuns verifies that the image for the platform of the engine starts
+// the go_template binary. The image has a scratch base, so a binary that needs
+// a dynamic loader does not start there.
+func (m *Tests) TestImageRuns(ctx context.Context) error {
+	native, err := core.DefaultPlatform(ctx)
+	if err != nil {
+		return fmt.Errorf("read engine platform: %w", err)
+	}
+
+	containers, err := ci.New().BuildImages(ctx)
+	if err != nil {
+		return fmt.Errorf("build images: %w", err)
+	}
+
+	for _, ctr := range containers {
+		platform, err := ctr.Platform(ctx)
+		if err != nil {
+			return fmt.Errorf("read image platform: %w", err)
+		}
+		if platform != native {
+			continue
+		}
+
+		_, err = ctr.
+			WithExec([]string{"version"}, core.ContainerWithExecOpts{UseEntrypoint: true}).
+			Sync(ctx)
+		if err != nil {
+			return fmt.Errorf("run image for %s: %w", platform, err)
+		}
+
+		return nil
+	}
+
+	return fmt.Errorf("no image for engine platform %s", native)
 }
 
 // TestBinary verifies that [Ci.Binary] compiles the go_template binary.

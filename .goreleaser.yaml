@@ -32,7 +32,6 @@ builds:
       - -X go.jacobcolvin.com/x/version.BuildDate={{.Date}}
     flags:
       - -trimpath
-    buildmode: pie
 
 dockers:
   - goos: linux
