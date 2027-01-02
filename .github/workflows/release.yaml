@@ -87,17 +87,7 @@ jobs:
         with:
           subject-checksums: ./dist/checksums.txt
 
-      - name: Check for digests.txt
-        id: digests
-        run: |
-          if [ -f ./dist/digests.txt ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Attest Build Provenance (digests.txt)
-        if: steps.digests.outputs.exists == 'true'
         uses: actions/attest-build-provenance@v4
         with:
           subject-checksums: ./dist/digests.txt
