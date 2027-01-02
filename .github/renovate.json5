@@ -32,6 +32,12 @@
       matchPackageNames: ["dagger.io/dagger", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/**"],
       enabled: false,
     },
+    // Renovate treats every 0.x update as breaking, so these updates wait for
+    // review instead of automerging.
+    {
+      matchIsBreaking: true,
+      automerge: false,
+    },
     // The Renovate image of the workflow and the validator in ci/main.go move
     // together.
     {
