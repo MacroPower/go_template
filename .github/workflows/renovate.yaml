@@ -69,4 +69,4 @@ jobs:
           docker-user: root
           configurationFile: .github/renovate.json5
           token: "${{ steps.app-token.outputs.token }}"
-          renovate-version: 45.60.0
+          renovate-version: 45.61.2
