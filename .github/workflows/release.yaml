@@ -10,6 +10,15 @@ on:
         description: Tag to release
         required: true
 
+# One release runs at a time for each tag. A manual run has the default branch
+# in github.ref, so the group takes the ref from the tag input when it is set.
+concurrency:
+  group: release-${{ github.event.inputs.tag != '' && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
   goreleaser:
     name: goreleaser
