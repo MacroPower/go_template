@@ -12,14 +12,10 @@ vars:
   DEADCODE_VERSION: v0.54.0 # renovate: datasource=go depName=golang.org/x/tools
 
 tasks:
-  # lint, format, tidy, and tidy:check are fingerprinted with `sources` so a
-  # no-op `task check` skips them. lint and format additionally read
-  # .golangci.yaml and depend on the golangci-lint binary, so devbox.lock is a
-  # source (a Go or golangci-lint version bump invalidates their cache). tidy
-  # reads neither, so its sources stop at the module files. All four exclude
-  # ci, because the Dagger modules there are separate Go modules. `dagger
-  # generate` tidies them, and `task dagger:generate:check` fails when they are
-  # stale.
+  # lint and format declare `sources`, so Task skips them when no source
+  # changed. devbox.lock is a source, because it pins the Go and golangci-lint
+  # binaries. The sources exclude ci, because the Dagger modules there are
+  # separate Go modules.
   lint:
     desc: Lints Go code with golangci-lint
     sources: &go-lint-sources
@@ -36,13 +32,10 @@ tasks:
     sources: *go-lint-sources
     cmd: golangci-lint run --fix
 
+  # tidy and tidy:check do not declare `sources`. `go mod tidy -diff` finishes
+  # in less time than Task takes to hash the files that it reads.
   tidy:
     desc: Tidies go.mod and go.sum
-    sources: &go-tidy-sources
-      - "**/*.go"
-      - exclude: "ci/**"
-      - go.mod
-      - go.sum
     cmd: go mod tidy
 
   tidy:check:
@@ -52,7 +45,10 @@ tasks:
       exits non-zero if any are needed, without modifying the files. Being
       read-only, it is safe to run alongside go:lint and go:test and needs no
       .git (the check runs inside the devbox container in CI).
-    sources: *go-tidy-sources
+
+      The Dagger modules in `ci` and `ci/tests` are separate Go modules.
+      `dagger generate` tidies them, and `task dagger:generate:check` fails
+      when their go.mod or go.sum is stale.
     cmd: go mod tidy -diff
 
   # test and test:cover are deliberately not fingerprinted with `sources`. Go's
