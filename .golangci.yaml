@@ -174,7 +174,7 @@ linters:
         - singleCaseSwitch
       settings:
         hugeParam:
-          sizeThreshold: 1024
+          sizeThreshold: 256
 
     godoclint:
       default: all
