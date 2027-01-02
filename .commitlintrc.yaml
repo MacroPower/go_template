@@ -23,6 +23,8 @@ rules:
     - - ci
       - cli
       - deps
+      - dev
+      - tasks
   header-max-length:
     - 2
     - always
