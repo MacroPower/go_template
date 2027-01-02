@@ -24,6 +24,7 @@ builds:
       - arm64
     env:
       - CGO_ENABLED=0
+    mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags:
       - -s -w
       - -X go.jacobcolvin.com/x/version.Version={{.Version}}
