@@ -63,6 +63,12 @@ sboms:
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
 
+release:
+  # Marks a version such as v1.2.3-rc.1 as a pre-release on GitHub.
+  prerelease: auto
+  # Lets a second run of a failed release replace the files of the first run.
+  replace_existing_artifacts: true
+
 # GitHub writes the release notes, because the release container does not have
 # the git history.
 changelog:
