@@ -11,7 +11,7 @@ import (
 
 // Ci provides CI functions for the go_template repository. Create instances with
 // [New].
-type Ci struct { // ci (../../main.go:72:6)
+type Ci struct { // ci (../../main.go:76:6)
 	query *querybuilder.Selection
 	// refetchID is set when this object is built through a field marked
 	// @reevaluate: it fetches its ID on every use, so each use evaluates that
@@ -38,12 +38,12 @@ type CiBinaryOpts struct {
 	//
 	// Target build platform (e.g. "linux/arm64"). Defaults to linux/amd64.
 	//
-	Platform Platform // ci (../../main.go:186:2)
+	Platform Platform // ci (../../main.go:190:2)
 }
 
 // Binary compiles the go_template binary for the given platform via GoReleaser
 // in snapshot mode, so it builds the same artifact that a release ships.
-func (r *Ci) Binary(opts ...CiBinaryOpts) *File { // ci (../../main.go:182:1)
+func (r *Ci) Binary(opts ...CiBinaryOpts) *File { // ci (../../main.go:186:1)
 	q := r.query.Select("binary")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `platform` optional argument
@@ -294,7 +294,7 @@ func (r *Ci) PublishImages(ctx context.Context, tags []string, opts ...CiPublish
 }
 
 // Container image registry address (e.g. "ghcr.io/macropower/go_template").
-func (r *Ci) Registry(ctx context.Context) (string, error) { // ci (../../main.go:76:2)
+func (r *Ci) Registry(ctx context.Context) (string, error) { // ci (../../main.go:80:2)
 	if r.registry != nil {
 		return *r.registry, nil
 	}
@@ -423,7 +423,7 @@ func (r *Ci) SecuritySourceSarif() *File { // ci (../../check.go:68:1)
 }
 
 // Project source directory.
-func (r *Ci) Source() *Directory { // ci (../../main.go:74:2)
+func (r *Ci) Source() *Directory { // ci (../../main.go:78:2)
 	q := r.query.Select("source")
 
 	return new(Directory).WithGraphQLQuery(q)
@@ -616,15 +616,15 @@ type CiOpts struct {
 	//
 	// Project source directory.
 	//
-	Source *Directory // ci (../../main.go:97:2)
+	Source *Directory // ci (../../main.go:101:2)
 	//
 	// Container image registry address.
 	//
-	Registry string // ci (../../main.go:100:2)
+	Registry string // ci (../../main.go:104:2)
 }
 
 // New creates a new [Ci] module with the given project source directory.
-func (r *Query) Ci(opts ...CiOpts) *Ci { // ci (../../main.go:93:1)
+func (r *Query) Ci(opts ...CiOpts) *Ci { // ci (../../main.go:97:1)
 	q := r.query.Select("ci")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `source` optional argument

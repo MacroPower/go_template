@@ -29,12 +29,12 @@ type Entrypoint implements ModuleEntrypoint {
 
   pub types: [TypeDef!]! {
     [
-      typeDef.withObject("Ci", description: "Ci provides CI functions for the go_template repository. Create instances with\n[New].", sourceMap: sourceMap("main.go", 72, 6))
+      typeDef.withObject("Ci", description: "Ci provides CI functions for the go_template repository. Create instances with\n[New].", sourceMap: sourceMap("main.go", 76, 6))
         .withFunction(
           function("Binary", typeDef.withObject("File"))
             .withDescription("Binary compiles the go_template binary for the given platform via GoReleaser\nin snapshot mode, so it builds the same artifact that a release ships.")
-            .withSourceMap(sourceMap("main.go", 182, 1))
-            .withArg("platform", typeDef.withScalar("Platform").withOptional(true), description: "Target build platform (e.g. \"linux/arm64\"). Defaults to linux/amd64.", sourceMap: sourceMap("main.go", 186, 2))
+            .withSourceMap(sourceMap("main.go", 186, 1))
+            .withArg("platform", typeDef.withScalar("Platform").withOptional(true), description: "Target build platform (e.g. \"linux/arm64\"). Defaults to linux/amd64.", sourceMap: sourceMap("main.go", 190, 2))
         )
         .withFunction(
           function("BinarySnapshot", typeDef.withObject("File"))
@@ -135,14 +135,14 @@ type Entrypoint implements ModuleEntrypoint {
             .withDescription("TestCoverage runs all tests with coverage profiling inside the devbox\nenvironment (mirroring `task go:test:cover`) and returns the coverage profile\nfile.")
             .withSourceMap(sourceMap("check.go", 30, 1))
         )
-        .withField("Source", typeDef.withObject("Directory"), description: "Project source directory.", sourceMap: sourceMap("main.go", 74, 2))
-        .withField("Registry", typeDef.withKind(TypeDefKind.STRING_KIND), description: "Container image registry address (e.g. \"ghcr.io/macropower/go_template\").", sourceMap: sourceMap("main.go", 76, 2))
+        .withField("Source", typeDef.withObject("Directory"), description: "Project source directory.", sourceMap: sourceMap("main.go", 78, 2))
+        .withField("Registry", typeDef.withKind(TypeDefKind.STRING_KIND), description: "Container image registry address (e.g. \"ghcr.io/macropower/go_template\").", sourceMap: sourceMap("main.go", 80, 2))
         .withConstructor(
           function("", typeDef.withObject("Ci"))
             .withDescription("New creates a new [Ci] module with the given project source directory.")
-            .withSourceMap(sourceMap("main.go", 93, 1))
-            .withArg("source", typeDef.withObject("Directory").withOptional(true), description: "Project source directory.", defaultPath: "/", ignore: [".git", ".claude", ".worktrees", ".workmux", ".devbox", ".task", ".test", ".tmp", "dist"], sourceMap: sourceMap("main.go", 97, 2))
-            .withArg("registry", typeDef.withKind(TypeDefKind.STRING_KIND).withOptional(true), description: "Container image registry address.", sourceMap: sourceMap("main.go", 100, 2))
+            .withSourceMap(sourceMap("main.go", 97, 1))
+            .withArg("source", typeDef.withObject("Directory").withOptional(true), description: "Project source directory.", defaultPath: "/", ignore: [".git", ".claude", ".worktrees", ".workmux", ".devbox", ".task", ".test", ".tmp", "dist"], sourceMap: sourceMap("main.go", 101, 2))
+            .withArg("registry", typeDef.withKind(TypeDefKind.STRING_KIND).withOptional(true), description: "Container image registry address.", sourceMap: sourceMap("main.go", 104, 2))
         ),
       typeDef.withObject("ReleaseReport", description: "ReleaseReport captures the results of a release operation including\nimage digests, artifact checksums, and a human-readable summary.\nCreate instances via [Ci.Release].", sourceMap: sourceMap("publish.go", 16, 6))
         .withFunction(

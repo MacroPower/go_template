@@ -13,6 +13,5 @@
 ["","oci-sha",["ghcr.io/aquasecurity/trivy:0.77.0"],"sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"]
 ["","oci-sha",["ghcr.io/goreleaser/goreleaser:v2.20.7"],"sha256:c489b310547c51db587a9dee3650d5129b5a63ba10c11d61b96ec30e7d1b96e6"]
 ["","oci-sha",["ghcr.io/zizmorcore/zizmor:1.33.1"],"sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516"]
-["","oci-sha",["public.ecr.aws/docker/library/node:24-slim"],"sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202"]
 ["","vanity-url",["https://dagger.io/sdk/go"],"https://github.com/dagger/go-sdk"]
 ["","vanity-url",["https://dagger.io/sdk/helpers"],"https://github.com/dagger/sdk-helpers"]

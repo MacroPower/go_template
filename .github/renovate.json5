@@ -32,18 +32,26 @@
       matchPackageNames: ["dagger.io/dagger", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/**"],
       enabled: false,
     },
+    // Renovate compares Node.js images by full versions, and the mirror holds
+    // only tags such as 26-slim. The digests automerge when the checks pass,
+    // because upstream images change them often.
+    {
+      matchPackageNames: ["ghcr.io/macropower/mirror/**"],
+      versioning: "docker",
+      digest: { automerge: true },
+    },
   ],
   customManagers: [
     // Tool and image versions pinned as Go constants in the ci module,
     // annotated with `// renovate:` comments, e.g.:
     //   renovateVersion = "43.224.0" // renovate: datasource=npm depName=renovate
-    //   renovateImage   = "public.ecr.aws/docker/library/node:24-slim" // renovate: datasource=docker depName=public.ecr.aws/docker/library/node
-    // For image references, the version is the tag after the last colon.
+    //   renovateImage = "ghcr.io/macropower/mirror/node:26-slim@sha256:<digest>" // renovate: datasource=docker depName=ghcr.io/macropower/mirror/node
+    // For image references, the version is the tag, and a digest can follow it.
     {
       customType: "regex",
       managerFilePatterns: ["/^ci/.+\\.go$/"],
       matchStrings: [
-        '"(?:[^"]*:)?(?<currentValue>[^":]+)"\\s*// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)',
+        '"(?:[^"@]*:)?(?<currentValue>[^":@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"\\s*// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)',
       ],
       versioningTemplate: "{{#if (equals datasource 'docker')}}docker{{else}}semver-coerced{{/if}}",
     },
