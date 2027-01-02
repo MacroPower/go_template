@@ -30,7 +30,10 @@ formatters:
         - pattern: "interface{}"
           replacement: "any"
     gofumpt:
-      extra-rules: true
+      extra:
+        group-params: true
+        clothe-returns: true
+        balance-calls: true
     golines:
       reformat-tags: false
       max-len: 120
@@ -184,6 +187,8 @@ linters:
       check-type-assertions: true
       check-blank: true
       exclude-functions:
+        # The bool result reports the match, so a caller can discard the error.
+        - errors.AsType
         - io/ioutil.ReadFile
         - io.Copy(*bytes.Buffer)
         - io.Copy(os.Stdout)
@@ -217,9 +222,6 @@ linters:
       - source: "= `"
         linters:
           - grouper
-      - text: "\\*github\\.com/hashicorp/go-multierror\\.Error"
-        linters:
-          - wrapcheck
       - path: cmd/
         linters:
           - wrapcheck

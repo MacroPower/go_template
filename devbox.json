@@ -4,7 +4,7 @@
     "go": "1.27.5",
     "go-task": "3.53.1",
     "lefthook": "2.3.3",
-    "golangci-lint": "2.12.2",
+    "golangci-lint": "2.16.0",
     "prettier": "3.10.3",
     "commitlint": "21.0.0",
     "gcc": {
