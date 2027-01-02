@@ -1,0 +1,51 @@
+name: security
+
+# Uploads the Trivy results to GitHub Code Scanning. These jobs do not fail on
+# a vulnerability. The security check in validate.yaml is the gate.
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  scan:
+    name: scan (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # check out the repository
+      security-events: write # upload the SARIF file
+    strategy:
+      fail-fast: false
+      matrix:
+        # source covers the Go modules. image covers the runtime image, built
+        # the way a release builds it.
+        target:
+          - source
+          - image
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Generate SARIF via Dagger
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: "v1.0.1"
+          call: >-
+            ci security-${{ matrix.target }}-sarif
+            export --path trivy-${{ matrix.target }}.sarif
+          cloud-token: ${{ secrets.DAGGER_CLOUD_TOKEN }}
+          enable-github-summary: "true"
+
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-${{ matrix.target }}.sarif
+          category: trivy-${{ matrix.target }}

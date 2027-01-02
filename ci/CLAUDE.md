@@ -29,8 +29,8 @@ on the devbox PATH.
   `zizmor` toolchain. It pins `.github/zizmor.yaml` as the config path.
 - `security` (+check) scans source dependencies for known vulnerabilities by
   composing the `security` toolchain (Trivy). `security-source-sarif` and
-  `security-image-sarif` do not fail on findings. They return SARIF files for
-  GitHub Code Scanning. `security-image-sarif` builds the runtime image the way
+  `security-image-sarif` do not fail on findings. They return the SARIF files
+  that `security.yaml` uploads to GitHub Code Scanning. `security-image-sarif` builds the runtime image the way
   a release publishes it. The source scans leave out the `ci` directory, because
   its modules never ship.
 - `lint-releaser` (+check) runs `goreleaser check` through the `goreleaser`
