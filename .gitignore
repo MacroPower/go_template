@@ -27,6 +27,7 @@ dist/
 
 # Worktrees
 .worktrees/
+.claude/worktrees/
 
 # SARIF scan output
 *.sarif
