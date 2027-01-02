@@ -32,6 +32,12 @@
       matchPackageNames: ["dagger.io/dagger", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/**"],
       enabled: false,
     },
+    // The Renovate image of the workflow and the validator in ci/main.go move
+    // together.
+    {
+      matchPackageNames: ["renovate", "ghcr.io/renovatebot/renovate"],
+      groupName: "renovate",
+    },
     // Renovate compares Node.js images by full versions, and the mirror holds
     // only tags such as 26-slim. The digests automerge when the checks pass,
     // because upstream images change them often.
