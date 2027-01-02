@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.13.7/.schema/devbox.schema.json",
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.23.2/.schema/devbox.schema.json",
   "packages": {
     "go": "1.26.3",
     "go-task": "3.48.0",
