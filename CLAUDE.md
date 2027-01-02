@@ -15,6 +15,11 @@ task build     # Cross-compile snapshot binaries via Dagger
 
 Devbox provides all required tools on PATH automatically.
 
+When you run `golangci-lint run --fix` directly, always add `--disable govet`.
+The fix of the `fieldalignment` check of govet reorders the fields of a struct
+and deletes their comments. `task format` passes the flag. When `task lint`
+reports `fieldalignment`, reorder the fields by hand and keep their comments.
+
 CI runs these same tasks inside the devbox environment via the `ci` Dagger
 module (`dagger check dag://ci/<task>`), so local and CI execute identical
 commands. Use the devbox tools directly for local work. Only the checks whose

@@ -27,10 +27,13 @@ tasks:
       - devbox.lock
     cmd: golangci-lint run
 
+  # The fix of the fieldalignment check of govet reorders the fields of a
+  # struct and deletes their comments. The --fix flag cannot leave out one
+  # check, so format runs without govet. lint reports each misaligned struct.
   format:
-    desc: Formats Go code with golangci-lint --fix
+    desc: Formats Go code with golangci-lint --fix, without the fixes of govet
     sources: *go-lint-sources
-    cmd: golangci-lint run --fix
+    cmd: golangci-lint run --fix --disable govet
 
   # tidy and tidy:check do not declare `sources`. `go mod tidy -diff` finishes
   # in less time than Task takes to hash the files that it reads.
