@@ -113,6 +113,10 @@ docker_signs:
 
 checksum:
   name_template: "checksums.txt"
+
+sboms:
+  - artifacts: archive
+
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
 changelog:
