@@ -62,9 +62,8 @@ sboms:
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
+
+# GitHub writes the release notes, because the release container does not have
+# the git history.
 changelog:
-  sort: asc
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
+  use: github-native

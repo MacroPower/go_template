@@ -173,15 +173,20 @@ func (m *Ci) Release(
 	}
 	ctr = ctr.WithSecretVariable("GITHUB_TOKEN", githubToken)
 
+	// The source excludes .git, so releaserBase bootstraps a repository that has
+	// no tags. GORELEASER_CURRENT_TAG gives GoReleaser the version, and the skip
+	// of validate turns off its check that the tag exists.
+	//
 	// Conditionally forward OIDC credentials for GoReleaser blob signing.
 	// Cosign (invoked by GoReleaser's signs section) detects
 	// ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN and fetches fresh OIDC tokens
 	// on demand via its built-in GitHub Actions provider.
-	skipFlags := "docker"
+	skipFlags := "docker,validate"
 	if oidcRequestToken == nil {
-		skipFlags = "docker,sign"
+		skipFlags = "docker,validate,sign"
 	}
 	ctr = ctr.
+		WithEnvVariable("GORELEASER_CURRENT_TAG", tag).
 		WithEnvVariable("ACTIONS_ID_TOKEN_REQUEST_URL", oidcRequestURL).
 		With(optSecretVariable("ACTIONS_ID_TOKEN_REQUEST_TOKEN", oidcRequestToken))
 
