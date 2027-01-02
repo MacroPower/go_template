@@ -33,7 +33,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag != '' && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Determine tag
