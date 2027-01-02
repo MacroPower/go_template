@@ -97,6 +97,34 @@ tasks:
     cmds:
       - go generate {{.GO_PKGS}}
 
+  # No check runs fuzz, because its run time grows with FUZZTIME. `go test`
+  # writes each input that fails to testdata/fuzz/<FuzzName>/ in the package.
+  # Commit that file, and `task test` then runs the input on every call.
+  fuzz:
+    desc: Runs each Go fuzz test for FUZZTIME
+    summary: |
+      Finds every fuzz test of the module and runs each one for FUZZTIME,
+      because `go test -fuzz` accepts one fuzz test of one package.
+
+      Args:
+        FUZZTIME: Duration to run each fuzz test (default: 30s)
+        PKG: Go package(s) to search for fuzz tests (default: ./...)
+    vars:
+      FUZZTIME: '{{.FUZZTIME | default "30s"}}'
+      PKG: "{{.PKG | default .GO_PKGS}}"
+    cmds:
+      - |
+        for pkg in $(go list {{.PKG}}); do
+          # A broken test build fails the task. Only grep tolerates a package
+          # without fuzz tests.
+          listed=$(go test -list='^Fuzz' "$pkg")
+          targets=$(printf '%s\n' "$listed" | grep '^Fuzz' || true)
+          for target in $targets; do
+            echo "==> fuzzing $target in $pkg for {{.FUZZTIME}}"
+            go test -run='^$' -fuzz="^${target}$" -fuzztime={{.FUZZTIME}} "$pkg"
+          done
+        done
+
   # deadcode, bench, and docs are advisory tasks whose whole purpose is the
   # report they print to stdout. They are deliberately not fingerprinted: a
   # `sources` cache hit would skip the command and suppress that output. Run
