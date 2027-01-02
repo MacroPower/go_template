@@ -15,47 +15,25 @@
     "gomodUpdateImportPaths",
   ],
   packageRules: [
-    // Disable Renovate's gomod manager for the `ci` Dagger module. Its go.mod
-    // imports generated SDK code (internal/dagger) that is gitignored, so
-    // `go get -t ./...` fails. The customManager below + postUpgradeTasks bring
-    // back PRs and refresh go.sum without invoking `go get` directly.
+    // `task dagger:update` bumps the Dagger CLI version that the workflows
+    // pass to dagger-for-github in lockstep with the flake pin in devbox.json,
+    // so Renovate must not move that version on its own.
+    {
+      matchManagers: ["github-actions"],
+      matchDepNames: ["dagger"],
+      enabled: false,
+    },
+    // The Dagger Go SDK pins dagger.io/dagger to the API version that it
+    // targets, and that library builds only against the OpenTelemetry versions
+    // it pins. `task dagger:update` moves these packages with the SDK.
     {
       matchManagers: ["gomod"],
       matchFileNames: ["ci/**"],
-      enabled: false,
-    },
-    // Skip the Dagger ecosystem in the Dagger-module go.mods. These packages
-    // are pinned to dagger.json's engineVersion and roll forward together when
-    // `dagger develop` regenerates the SDK; bumping them out of band creates
-    // SDK/engine version skew.
-    {
-      matchFileNames: ["ci/**"],
-      matchPackageNames: [
-        "dagger.io/{/,}**",
-        "github.com/dagger/{/,}**",
-        "github.com/Khan/genqlient{/,}**",
-        "github.com/vektah/gqlparser{/,}**",
-        "go.opentelemetry.io/{/,}**",
-      ],
+      matchPackageNames: ["dagger.io/dagger", "go.opentelemetry.io/otel", "go.opentelemetry.io/otel/**"],
       enabled: false,
     },
   ],
   customManagers: [
-    // Track every direct dep across the Dagger-module go.mods. The end-of-line
-    // anchor in multiline mode skips lines marked `// indirect` (they have
-    // text between the version and EOL). Dagger-ecosystem prefixes are
-    // filtered out by packageRules above.
-    //
-    // Renovate uses re2, which does not support lookahead, so we anchor
-    // with `^...$` under `(?m)` instead of `(?!\s*// indirect)`.
-    {
-      customType: "regex",
-      managerFilePatterns: ["/^ci/.+/go\\.mod$/", "/^ci/go\\.mod$/"],
-      matchStrings: [
-        "(?m)^\\s+(?<depName>\\S+) (?<currentValue>v\\S+)$",
-      ],
-      datasourceTemplate: "go",
-    },
     // Tool and image versions pinned as Go constants in the ci module,
     // annotated with `// renovate:` comments, e.g.:
     //   renovateVersion = "43.224.0" // renovate: datasource=npm depName=renovate
@@ -83,18 +61,4 @@
       versioningTemplate: "{{#if (equals datasource 'docker')}}docker{{else}}semver-coerced{{/if}}",
     },
   ],
-  postUpgradeTasks: {
-    // Run `dagger develop` in each Dagger module to regenerate internal/dagger
-    // and refresh go.sum after a customManager bump. The Renovate runner must
-    // have the dagger CLI on PATH and access to the Docker daemon socket
-    // (configured in .github/renovate-entrypoint.sh and renovate.yaml).
-    commands: [
-      "find ci -name go.mod -execdir dagger develop \\;",
-    ],
-    fileFilters: [
-      "ci/**/go.mod",
-      "ci/**/go.sum",
-    ],
-    executionMode: "branch",
-  },
 }

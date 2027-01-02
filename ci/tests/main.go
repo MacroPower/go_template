@@ -1,19 +1,22 @@
-// Integration tests for the [Ci] module. Individual tests are annotated
-// with +check so `dagger check -m ci/tests` runs them all concurrently.
-package main
+// Package tests holds the integration tests of the ci module. The tests do not
+// have the +check annotation, because `dagger check -m ci/tests` also runs the
+// checks of every module that dagger.toml installs. Run [Tests.All] instead:
+//
+//	dagger api call -m ci/tests all
+package tests
 
 import (
 	"context"
 	"fmt"
 	"strings"
 
-	"dagger/tests/internal/dagger"
-
 	"golang.org/x/sync/errgroup"
+
+	"dagger/tests/internal/dagger/clients/ci"
 )
 
-// Tests provides integration tests for the [Ci] module. Create instances
-// with [New].
+// Tests provides integration tests for the ci module. It leaves out the checks
+// of that module, because the check job in validate.yaml runs them.
 type Tests struct{}
 
 // All runs all tests in parallel.
@@ -22,19 +25,15 @@ func (m *Tests) All(ctx context.Context) error {
 
 	g.Go(func() error { return m.TestBuildDist(ctx) })
 	g.Go(func() error { return m.TestBuildImageMetadata(ctx) })
-	g.Go(func() error { return m.TestLintReleaserClean(ctx) })
 	g.Go(func() error { return m.TestBinary(ctx) })
-	g.Go(func() error { return m.TestLintActionsClean(ctx) })
 
 	return g.Wait()
 }
 
 // TestBuildDist verifies that [Ci.Build] returns a dist directory containing
 // expected entries (checksums and at least one platform archive).
-//
-// +check
 func (m *Tests) TestBuildDist(ctx context.Context) error {
-	entries, err := dag.Ci().Build().Entries(ctx)
+	entries, err := ci.New().Build().Entries(ctx)
 	if err != nil {
 		return fmt.Errorf("list dist entries: %w", err)
 	}
@@ -61,12 +60,10 @@ func (m *Tests) TestBuildDist(ctx context.Context) error {
 
 // TestBuildImageMetadata verifies that [Ci.BuildImages] produces
 // containers with expected OCI labels and entrypoint for each platform.
-//
-// +check
 func (m *Tests) TestBuildImageMetadata(ctx context.Context) error {
-	dist := dag.Ci().Build()
+	dist := ci.New().Build()
 
-	containers, err := dag.Ci().BuildImages(ctx, dagger.CiBuildImagesOpts{
+	containers, err := ci.New().BuildImages(ctx, ci.CiBuildImagesOpts{
 		Version: "v0.0.0-test",
 		Dist:    dist,
 	})
@@ -114,19 +111,9 @@ func (m *Tests) TestBuildImageMetadata(ctx context.Context) error {
 	return nil
 }
 
-// TestLintReleaserClean verifies that the GoReleaser configuration passes
-// validation. This exercises the [Ci.LintReleaser] check.
-//
-// +check
-func (m *Tests) TestLintReleaserClean(ctx context.Context) error {
-	return dag.Ci().LintReleaser(ctx)
-}
-
 // TestBinary verifies that [Ci.Binary] compiles the go_template binary.
-//
-// +check
 func (m *Tests) TestBinary(ctx context.Context) error {
-	size, err := dag.Ci().Binary().Size(ctx)
+	size, err := ci.New().Binary().Size(ctx)
 	if err != nil {
 		return fmt.Errorf("binary: %w", err)
 	}
@@ -134,13 +121,4 @@ func (m *Tests) TestBinary(ctx context.Context) error {
 		return fmt.Errorf("binary has zero size")
 	}
 	return nil
-}
-
-// TestLintActionsClean verifies that the GitHub Actions workflows pass
-// zizmor linting. This exercises the [Ci.LintActions] check and catches
-// workflow security or syntax issues.
-//
-// +check
-func (m *Tests) TestLintActionsClean(ctx context.Context) error {
-	return dag.Ci().LintActions(ctx)
 }

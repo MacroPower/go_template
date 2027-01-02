@@ -1,18 +1,24 @@
-package main
+package ci
 
 import (
 	"context"
 	"strings"
 	"time"
 
-	"dagger/ci/internal/dagger"
+	"dagger.io/dagger/core"
+
+	"dagger/ci/internal/dagger/clients/goreleaser"
+	"dagger/ci/internal/dagger/clients/image"
 )
+
+// projectURL is the project URL stamped into the OCI metadata of the images.
+const projectURL = "https://github.com/MacroPower/go_template"
 
 // Build runs GoReleaser in snapshot mode, producing binaries for all
 // platforms. Returns the dist/ directory. Docker, signing, and SBOM stages
 // are skipped here -- images are built natively via Dagger in [Ci.BuildImages]
 // and signing requires OIDC credentials only available during a real release.
-func (m *Ci) Build(ctx context.Context) (*dagger.Directory, error) {
+func (m *Ci) Build(ctx context.Context) (*core.Directory, error) {
 	ctr, err := m.releaserBase(ctx)
 	if err != nil {
 		return nil, err
@@ -31,8 +37,8 @@ func (m *Ci) Build(ctx context.Context) (*dagger.Directory, error) {
 func (m *Ci) BinarySnapshot(
 	ctx context.Context,
 	// Target build platform (e.g. "linux/arm64").
-	platform dagger.Platform,
-) (*dagger.File, error) {
+	platform core.Platform,
+) (*core.File, error) {
 	ctr, err := m.releaserBase(ctx)
 	if err != nil {
 		return nil, err
@@ -42,7 +48,7 @@ func (m *Ci) BinarySnapshot(
 		WithEnvVariable("GOOS", goos).
 		WithEnvVariable("GOARCH", goarch).
 		// GoReleaser does not create the --output parent directory.
-		WithDirectory("/out", dag.Directory()).
+		WithDirectory("/out", core.NewDirectory()).
 		WithExec([]string{
 			"goreleaser", "build", "--snapshot", "--clean",
 			"--single-target", "--output", "/out/go_template",
@@ -59,8 +65,8 @@ func (m *Ci) BuildImages(
 	version string,
 	// Pre-built GoReleaser dist directory. If not provided, runs a snapshot build.
 	// +optional
-	dist *dagger.Directory,
-) ([]*dagger.Container, error) {
+	dist *core.Directory,
+) ([]*core.Container, error) {
 	if dist == nil {
 		var err error
 		dist, err = m.Build(ctx)
@@ -69,19 +75,13 @@ func (m *Ci) BuildImages(
 		}
 	}
 
-	return runtimeImages(dist, version, ociCreated())
-}
-
-// ociCreated renders the current time for the
-// org.opencontainers.image.created annotation.
-func ociCreated() string {
-	return time.Now().UTC().Format(time.RFC3339)
+	return m.runtimeImages(dist, version), nil
 }
 
 // platformDistDir maps a target platform to the GoReleaser dist
 // subdirectory holding its go_template binary.
 type platformDistDir struct {
-	platform dagger.Platform
+	platform core.Platform
 	distDir  string
 }
 
@@ -94,43 +94,35 @@ var platformDistDirs = []platformDistDir{
 }
 
 // runtimeImages builds a multi-arch set of runtime container images from a
-// pre-built GoReleaser dist/ directory.
-func runtimeImages(dist *dagger.Directory, version, created string) ([]*dagger.Container, error) {
-	containers := make([]*dagger.Container, len(platformDistDirs))
+// pre-built GoReleaser dist/ directory. The images share one created timestamp.
+func (m *Ci) runtimeImages(dist *core.Directory, version string) []*core.Container {
+	created := time.Now().UTC().Format(time.RFC3339)
+	containers := make([]*core.Container, len(platformDistDirs))
 
 	for i, p := range platformDistDirs {
-		containers[i] = withOCILabels(dag.Container(dagger.ContainerOpts{Platform: p.platform})).
-			WithLabel("org.opencontainers.image.version", version).
-			WithLabel("org.opencontainers.image.created", created).
-			WithAnnotation("org.opencontainers.image.version", version).
-			WithAnnotation("org.opencontainers.image.created", created).
+		ctr := core.NewContainer(core.ContainerOpts{Platform: p.platform}).
 			WithFile("/usr/local/bin/go_template", dist.File(p.distDir+"/go_template")).
 			WithEntrypoint([]string{"go_template"})
+		containers[i] = m.Image.WithMetadata(ctr, image.ImageWithMetadataOpts{
+			Title:    "go_template",
+			Source:   projectURL,
+			URL:      projectURL,
+			Version:  version,
+			Created:  created,
+			Licenses: "Apache-2.0",
+		})
 	}
 
-	return containers, nil
-}
-
-// withOCILabels applies the static OCI labels and annotations.
-func withOCILabels(ctr *dagger.Container) *dagger.Container {
-	return ctr.
-		WithLabel("org.opencontainers.image.title", "go_template").
-		WithLabel("org.opencontainers.image.source", "https://github.com/MacroPower/go_template").
-		WithLabel("org.opencontainers.image.url", "https://github.com/MacroPower/go_template").
-		WithLabel("org.opencontainers.image.licenses", "Apache-2.0").
-		WithAnnotation("org.opencontainers.image.title", "go_template").
-		WithAnnotation("org.opencontainers.image.source", "https://github.com/MacroPower/go_template")
+	return containers
 }
 
 // releaserBase builds the full release toolset: the shared GoReleaser base
 // (the Go build base plus the goreleaser binary, from the [Goreleaser]
 // toolchain) extended with cosign, syft, project source, and a bootstrapped
 // git repo -- everything goreleaser release needs for signing and SBOMs.
-// cosign and syft are folded into the goreleaser toolchain, so its
-// WithCosign/WithSyft install those binaries for GoReleaser's sign and sbom
-// steps. Config-only validation goes through the [Goreleaser] toolchain
-// directly -- see [Ci.LintReleaser].
-func (m *Ci) releaserBase(_ context.Context) (*dagger.Container, error) {
+// Config-only validation goes through the [Goreleaser] toolchain directly --
+// see [Ci.LintReleaser].
+func (m *Ci) releaserBase(_ context.Context) (*core.Container, error) {
 	// WithCosign/WithSyft take and return a container, so they are applied as
 	// statements rather than chained.
 	ctr := m.Goreleaser.GoreleaserBase()
@@ -143,5 +135,5 @@ func (m *Ci) releaserBase(_ context.Context) (*dagger.Container, error) {
 		// Mount source after all tools so that source changes only invalidate
 		// layers from here onward, preserving the tool installation layers above.
 		WithMountedDirectory("/src", m.Source)
-	return m.Goreleaser.EnsureGitRepo(ctr, dagger.GoreleaserEnsureGitRepoOpts{RemoteURL: cloneURL}), nil
+	return m.Goreleaser.EnsureGitRepo(ctr, goreleaser.GoreleaserEnsureGitRepoOpts{RemoteURL: cloneURL}), nil
 }

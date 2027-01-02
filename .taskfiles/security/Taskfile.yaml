@@ -11,12 +11,12 @@ shopt: [globstar]
 tasks:
   scan:
     desc: Scans source dependencies for vulnerabilities via the security toolchain
-    cmd: dagger call ci security
+    cmd: dagger check dag://ci/security
 
   sarif-source:
     desc: Generates the source-dependency SARIF report (GitHub Code Scanning)
-    cmd: dagger call ci security-source-sarif export --path trivy-source.sarif
+    cmd: dagger api call ci security-source-sarif export --path trivy-source.sarif
 
   sarif-image:
     desc: Generates the runtime-image SARIF report (GitHub Code Scanning)
-    cmd: dagger call ci security-image-sarif export --path trivy-image.sarif
+    cmd: dagger api call ci security-image-sarif export --path trivy-image.sarif

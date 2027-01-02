@@ -37,9 +37,6 @@ env:
   RENOVATE_DRY_RUN: "${{ inputs.dryRun == 'true' }}"
   RENOVATE_PLATFORM: github
   RENOVATE_PLATFORM_COMMIT: true
-  # Allow postUpgradeTasks to invoke `dagger develop` so go.sum stays in sync
-  # after the customManager bumps a Dagger-module dep.
-  RENOVATE_ALLOWED_COMMANDS: '["^find ci -name go.mod -execdir dagger develop"]'
   WORKFLOW_RENOVATE_VERSION: "${{ inputs.version || 'latest' }}"
 
 jobs:
@@ -75,11 +72,6 @@ jobs:
         with:
           docker-cmd-file: .github/renovate-entrypoint.sh
           docker-user: root
-          mount-docker-socket: true
-          # Mount the runner's repo checkout into the container so the
-          # entrypoint can read dagger.json. /tmp:/tmp is the action's
-          # default and must be preserved when overriding this input.
-          docker-volumes: "/tmp:/tmp;${{ github.workspace }}:/workspace:ro"
           configurationFile: .github/renovate.json5
           token: "${{ steps.app-token.outputs.token }}"
           renovate-version: "${{ env.WORKFLOW_RENOVATE_VERSION }}"

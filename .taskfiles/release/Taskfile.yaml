@@ -3,23 +3,24 @@ version: "3"
 set: [errexit, nounset, pipefail]
 shopt: [globstar]
 
-# Release tasks run through the `ci` Dagger toolchain, which composes the
+# Release tasks run through the `ci` Dagger module, which composes the
 # goreleaser toolchain. go_template has a single root .goreleaser.yaml: check
 # validates it, snapshot cross-compiles the binaries (no publishing).
 tasks:
   check:
     desc: Validates the GoReleaser configuration
-    # `sources` skips the Dagger invocation when neither the goreleaser config
-    # nor the build inputs changed. The goreleaser version is pinned in the `ci`
-    # module and is not tracked here; re-run with --force after upgrading it.
+    # Validation depends only on the GoReleaser config, so `sources` skips the
+    # Dagger invocation when it does not change. The goreleaser version is
+    # pinned in the `ci` module and is not tracked here; re-run with --force
+    # after upgrading it.
     sources:
       - .goreleaser.yaml
-      - go.mod
-      - go.sum
     cmds:
-      - dagger call ci lint-releaser
+      - dagger check dag://ci/lint-releaser
 
+  # snapshot is not fingerprinted with `sources`: Dagger's content-addressed
+  # cache already rebuilds only when an input changes.
   snapshot:
     desc: Cross-compiles snapshot binaries to ./dist (no publishing)
     cmds:
-      - dagger call ci build --output=./dist
+      - dagger api call ci build export --path=./dist

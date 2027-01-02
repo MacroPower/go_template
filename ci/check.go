@@ -1,12 +1,11 @@
-package main
+package ci
 
 import (
 	"context"
 	"fmt"
 
+	"dagger.io/dagger/core"
 	"golang.org/x/sync/errgroup"
-
-	"dagger/ci/internal/dagger"
 )
 
 // Lint runs the lint gate (golangci-lint, go mod tidy check, prettier) inside
@@ -28,10 +27,8 @@ func (m *Ci) Test(ctx context.Context) error {
 // TestCoverage runs all tests with coverage profiling inside the devbox
 // environment (mirroring `task go:test:cover`) and returns the coverage profile
 // file.
-func (m *Ci) TestCoverage() *dagger.File {
-	return m.env().
-		WithExec([]string{"devbox", "run", "--", "task", "go:test:cover"}).
-		File(".test/coverage.txt")
+func (m *Ci) TestCoverage() *core.File {
+	return m.task("go:test:cover").File(".test/coverage.txt")
 }
 
 // LintReleaser validates the GoReleaser configuration. Delegates to the
@@ -41,7 +38,7 @@ func (m *Ci) TestCoverage() *dagger.File {
 //
 // +check
 func (m *Ci) LintReleaser(ctx context.Context) error {
-	return m.Goreleaser.Check(ctx)
+	return checkError(ctx, m.Goreleaser.Check())
 }
 
 // LintActions lints the GitHub Actions workflows for security issues by
@@ -51,13 +48,12 @@ func (m *Ci) LintReleaser(ctx context.Context) error {
 //
 // +check
 func (m *Ci) LintActions(ctx context.Context) error {
-	return m.Zizmor.Lint(ctx)
+	return checkError(ctx, m.Zizmor.Lint())
 }
 
 // Security scans source dependencies for known vulnerabilities by composing the
-// security toolchain (Trivy) directly. The scanned source is the `ci`
-// toolchain's source, whose root dagger.json customization already excludes the
-// build and cache directories.
+// security toolchain (Trivy) directly. The scan covers the project source
+// without the Dagger modules in ci (see [scanExclude]).
 //
 // +check
 func (m *Ci) Security(ctx context.Context) error {
@@ -69,7 +65,7 @@ func (m *Ci) Security(ctx context.Context) error {
 // [Ci.Security], it does not gate on findings: SARIF capture must produce the
 // file even when vulnerabilities are present, so they can be published to the
 // Security tab. It scans the same source as the gate.
-func (m *Ci) SecuritySourceSarif() *dagger.File {
+func (m *Ci) SecuritySourceSarif() *core.File {
 	return m.Scanner.ScanSourceSarif()
 }
 
@@ -85,7 +81,7 @@ func (m *Ci) SecurityImageSarif(
 	// Version label for OCI metadata on the scanned image.
 	// +default="0.0.0-scan"
 	version string,
-) (*dagger.File, error) {
+) (*core.File, error) {
 	variants, err := m.BuildImages(ctx, version, nil)
 	if err != nil {
 		return nil, err
@@ -102,9 +98,9 @@ func (m *Ci) SecurityImageSarif(
 //
 // +check
 func (m *Ci) LintRenovate(ctx context.Context) error {
-	_, err := dag.Container().
+	_, err := core.NewContainer().
 		From(renovateImage).
-		WithMountedCache("/root/.npm", dag.CacheVolume(cacheNamespace+":npm")).
+		WithMountedCache("/root/.npm", core.NewCacheVolume(cacheNamespace+":npm")).
 		WithExec([]string{"npm", "install", "-g", "renovate@" + renovateVersion}).
 		WithMountedFile("/src/"+renovateConfig, m.Source.File(renovateConfig)).
 		WithWorkdir("/src").

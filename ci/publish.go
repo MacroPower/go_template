@@ -1,13 +1,13 @@
-package main
+package ci
 
 import (
 	"context"
 	"fmt"
 	"strings"
 
-	"dagger/ci/internal/dagger"
+	"dagger.io/dagger/core"
 
-	"golang.org/x/sync/errgroup"
+	"dagger/ci/internal/dagger/clients/image"
 )
 
 // ReleaseReport captures the results of a release operation including
@@ -15,7 +15,7 @@ import (
 // Create instances via [Ci.Release].
 type ReleaseReport struct {
 	// Dist directory containing release artifacts.
-	Dist *dagger.Directory
+	Dist *core.Directory
 	// Tag is the version tag that was released (e.g. "v1.2.3").
 	Tag string
 	// ImageDigests contains published image digest references
@@ -56,11 +56,11 @@ func (r *ReleaseReport) Summary() string {
 	return b.String()
 }
 
-// optSecretVariable returns a [dagger.WithContainerFunc] that conditionally
+// optSecretVariable returns a [core.WithContainerFunc] that conditionally
 // adds a secret environment variable. If the secret is nil, the container
 // is returned unchanged.
-func optSecretVariable(name string, secret *dagger.Secret) dagger.WithContainerFunc {
-	return func(ctr *dagger.Container) *dagger.Container {
+func optSecretVariable(name string, secret *core.Secret) core.WithContainerFunc {
+	return func(ctr *core.Container) *core.Container {
 		if secret != nil {
 			return ctr.WithSecretVariable(name, secret)
 		}
@@ -77,14 +77,15 @@ func optSecretVariable(name string, secret *dagger.Secret) dagger.WithContainerF
 // +cache="never"
 func (m *Ci) PublishImages(
 	ctx context.Context,
-	// Image tags to publish (e.g. ["latest", "v1.2.3", "v1", "v1.2"]).
+	// Image tags to publish, with the exact version first (e.g.
+	// ["v1.2.3", "v1.2", "v1", "latest"]).
 	tags []string,
 	// Registry username for authentication.
 	// +optional
 	registryUsername string,
 	// Registry password or token for authentication.
 	// +optional
-	registryPassword *dagger.Secret,
+	registryPassword *core.Secret,
 	// OIDC token request URL for keyless Sigstore signing. In GitHub Actions
 	// this is the ACTIONS_ID_TOKEN_REQUEST_URL environment variable. When
 	// provided along with oidcRequestToken, published images are signed
@@ -94,10 +95,10 @@ func (m *Ci) PublishImages(
 	// Bearer token for the OIDC token request. In GitHub Actions this is the
 	// ACTIONS_ID_TOKEN_REQUEST_TOKEN environment variable.
 	// +optional
-	oidcRequestToken *dagger.Secret,
+	oidcRequestToken *core.Secret,
 	// Pre-built GoReleaser dist directory. If not provided, runs a snapshot build.
 	// +optional
-	dist *dagger.Directory,
+	dist *core.Directory,
 ) (string, error) {
 	// Use the first non-"latest" tag as the version label, or fall back to "snapshot".
 	version := "snapshot"
@@ -116,29 +117,25 @@ func (m *Ci) PublishImages(
 		}
 	}
 
-	containers, err := runtimeImages(dist, version, ociCreated())
+	digests, err := m.Image.Publish(ctx, m.Registry, tags, m.runtimeImages(dist, version), image.ImagePublishOpts{
+		RegistryUsername: registryUsername,
+		RegistryPassword: registryPassword,
+		OidcRequestURL:   oidcRequestURL,
+		OidcRequestToken: oidcRequestToken,
+	})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("publish images: %w", err)
 	}
 
-	digests, err := m.publishImages(ctx, containers, tags, registryUsername, registryPassword)
+	unique, err := m.Image.DeduplicateDigests(ctx, digests)
 	if err != nil {
-		return "", err
-	}
-
-	if err := m.signImages(ctx, digests, registryUsername, registryPassword, oidcRequestURL, oidcRequestToken); err != nil {
-		return "", err
-	}
-
-	unique, err := m.Goreleaser.DeduplicateDigests(ctx, digests)
-	if err != nil {
-		return "", err
+		return "", fmt.Errorf("deduplicate digests: %w", err)
 	}
 	return fmt.Sprintf("published %d tags (%d unique digests)\n%s", len(tags), len(unique), strings.Join(digests, "\n")), nil
 }
 
-// Release runs GoReleaser for binaries/archives/signing, then builds and
-// publishes container images using Dagger-native Container.Publish().
+// Release runs GoReleaser for binaries/archives/signing, then builds the
+// container images and publishes them through the image toolchain.
 // GoReleaser's Docker support is skipped entirely to avoid Docker-in-Docker.
 //
 // Both binary archives and container images are signed using Sigstore keyless
@@ -154,11 +151,11 @@ func (m *Ci) PublishImages(
 func (m *Ci) Release(
 	ctx context.Context,
 	// GitHub token for creating the release.
-	githubToken *dagger.Secret,
+	githubToken *core.Secret,
 	// Registry username for container image authentication.
 	registryUsername string,
 	// Registry password or token for container image authentication.
-	registryPassword *dagger.Secret,
+	registryPassword *core.Secret,
 	// Version tag to release (e.g. "v1.2.3").
 	tag string,
 	// OIDC token request URL for keyless Sigstore signing. In GitHub Actions
@@ -168,7 +165,7 @@ func (m *Ci) Release(
 	// Bearer token for the OIDC token request. In GitHub Actions this is the
 	// ACTIONS_ID_TOKEN_REQUEST_TOKEN environment variable.
 	// +optional
-	oidcRequestToken *dagger.Secret,
+	oidcRequestToken *core.Secret,
 ) (*ReleaseReport, error) {
 	ctr, err := m.releaserBase(ctx)
 	if err != nil {
@@ -189,130 +186,48 @@ func (m *Ci) Release(
 		With(optSecretVariable("ACTIONS_ID_TOKEN_REQUEST_TOKEN", oidcRequestToken))
 
 	// Run GoReleaser for binaries, archives, and signing (when OIDC creds
-	// are provided). Docker is always skipped -- images are published natively
-	// via Dagger below.
+	// are provided). Docker is always skipped -- images are published through
+	// the image toolchain below.
 	dist := ctr.
 		WithExec([]string{"goreleaser", "release", "--clean", "--skip=" + skipFlags}).
 		Directory("/src/dist")
 
 	// Derive image tags from the version tag.
-	baseTags, err := m.Goreleaser.VersionTags(ctx, tag)
+	tags, err := m.Image.VersionTags(ctx, tag)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("derive version tags: %w", err)
 	}
 
-	// Build runtime images for all platforms.
-	containers, err := runtimeImages(dist, tag, ociCreated())
+	// Build, publish, and sign the runtime images for all platforms. The image
+	// toolchain signs only when it gets an OIDC request token.
+	digests, err := m.Image.Publish(ctx, m.Registry, tags, m.runtimeImages(dist, tag), image.ImagePublishOpts{
+		RegistryUsername: registryUsername,
+		RegistryPassword: registryPassword,
+		OidcRequestURL:   oidcRequestURL,
+		OidcRequestToken: oidcRequestToken,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("build runtime images: %w", err)
-	}
-
-	digests, err := m.publishImages(ctx, containers, baseTags, registryUsername, registryPassword)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := m.signImages(ctx, digests, registryUsername, registryPassword, oidcRequestURL, oidcRequestToken); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("publish images: %w", err)
 	}
 
 	// Write digests in checksums format for attest-build-provenance.
 	if len(digests) > 0 {
-		checksums, err := m.Goreleaser.FormatDigestChecksums(ctx, digests)
+		checksums, err := m.Image.FormatDigestChecksums(ctx, digests)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("format digest checksums: %w", err)
 		}
 		dist = dist.WithNewFile("digests.txt", checksums)
 	}
 
-	unique, err := m.Goreleaser.DeduplicateDigests(ctx, digests)
+	unique, err := m.Image.DeduplicateDigests(ctx, digests)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("deduplicate digests: %w", err)
 	}
 	return &ReleaseReport{
 		Dist:              dist,
 		Tag:               tag,
 		ImageDigests:      digests,
 		UniqueDigestCount: len(unique),
-		TagCount:          len(baseTags),
+		TagCount:          len(tags),
 	}, nil
-}
-
-// publishImages publishes pre-built multi-arch container images to the registry.
-// Returns the list of published digest references (one per tag,
-// e.g. "registry/image:tag@sha256:hex").
-func (m *Ci) publishImages(
-	ctx context.Context,
-	variants []*dagger.Container,
-	tags []string,
-	registryUsername string,
-	registryPassword *dagger.Secret,
-) ([]string, error) {
-	publisher := dag.Container()
-	if registryPassword != nil {
-		host, err := m.Goreleaser.RegistryHost(ctx, m.Registry)
-		if err != nil {
-			return nil, err
-		}
-		publisher = publisher.WithRegistryAuth(host, registryUsername, registryPassword)
-	}
-
-	digests := make([]string, len(tags))
-	g, gCtx := errgroup.WithContext(ctx)
-	for i, t := range tags {
-		ref := fmt.Sprintf("%s:%s", m.Registry, t)
-		g.Go(func() error {
-			digest, err := publisher.Publish(gCtx, ref, dagger.ContainerPublishOpts{
-				PlatformVariants: variants,
-			})
-			if err != nil {
-				return fmt.Errorf("publish %s: %w", ref, err)
-			}
-			digests[i] = digest
-			return nil
-		})
-	}
-	if err := g.Wait(); err != nil {
-		return nil, err
-	}
-
-	return digests, nil
-}
-
-// signImages signs published image digests using cosign keyless signing
-// (Fulcio + Rekor). Cosign's built-in GitHub Actions provider uses the
-// request URL and token to fetch fresh OIDC tokens on demand, avoiding
-// expiry issues. Digests are deduplicated before signing since multiple
-// tags often share one manifest. Does nothing when oidcRequestToken is nil.
-func (m *Ci) signImages(
-	ctx context.Context,
-	digests []string,
-	registryUsername string,
-	registryPassword *dagger.Secret,
-	oidcRequestURL string,
-	oidcRequestToken *dagger.Secret,
-) error {
-	if oidcRequestToken == nil {
-		return nil
-	}
-
-	toSign, err := m.Goreleaser.DeduplicateDigests(ctx, digests)
-	if err != nil {
-		return fmt.Errorf("deduplicate digests: %w", err)
-	}
-
-	host := ""
-	if registryPassword != nil {
-		host, err = m.Goreleaser.RegistryHost(ctx, m.Registry)
-		if err != nil {
-			return fmt.Errorf("resolve registry host: %w", err)
-		}
-	}
-
-	return m.Goreleaser.SignKeyless(ctx, toSign, oidcRequestURL, oidcRequestToken,
-		dagger.GoreleaserSignKeylessOpts{
-			RegistryHost:     host,
-			RegistryUsername: registryUsername,
-			RegistryPassword: registryPassword,
-		})
 }

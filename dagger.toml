@@ -1,0 +1,29 @@
+[modules.ci]
+source = "ci"
+
+[modules.devbox]
+source = "github.com/MacroPower/x/toolchains/devbox@main"
+
+[modules.devbox.settings]
+source = "dag://#Ci.source"
+cacheNamespace = "github.com/MacroPower/go_template/ci"
+
+[modules.go-sdk]
+source = "dagger.io/sdk/go"
+
+[sdks.go]
+module = "go-sdk"
+
+[sdks.go.scopes.ci]
+clients = [
+  "github.com/MacroPower/x/toolchains/devbox@main",
+  "github.com/MacroPower/x/toolchains/goreleaser@main",
+  "github.com/MacroPower/x/toolchains/image@main",
+  "github.com/MacroPower/x/toolchains/security@main",
+  "github.com/MacroPower/x/toolchains/zizmor@main",
+]
+is-module = true
+
+[sdks.go.scopes."ci/tests"]
+clients = ["./ci"]
+is-module = true

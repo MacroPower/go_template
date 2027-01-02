@@ -1,82 +1,86 @@
 # ci
 
-This repository's own CI module, registered as `ci` in the root `dagger.json`.
-It is not designed for remote consumption: it orchestrates the repo's
-`dagger -> devbox -> task` flow so CI reproduces exactly what `task check:all`
-runs locally, and it owns go_template's release pipeline.
+This directory holds the repository's own CI module, which the root
+`dagger.toml` installs as `ci`. It serves only this repository. It runs the
+`dagger -> devbox -> task` flow, so CI runs the same commands as
+`task check:all` runs locally, and it owns go_template's release pipeline.
 
 ## Functions
 
-### Checks (run via devbox)
+### Devbox Checks
 
-- `lint`, `test` (both +check) run the matching Taskfile target inside the
-  project's devbox environment via the `devbox` toolchain, with the Go
-  module/build and golangci-lint caches mounted.
+- `lint` and `test` (both +check) run the matching Taskfile target inside the
+  project's devbox environment through the `devbox` toolchain. The module mounts
+  the Go module, Go checksum database, Go build, and golangci-lint caches for
+  these runs.
 - `test-coverage` runs the coverage target the same way and returns the coverage
   profile file.
 - `lint-renovate` (+check) validates the Renovate configuration with
-  renovate-config-validator at a pinned version in a Node container — the one
-  gate that runs through neither devbox nor a shared toolchain, so Renovate can
-  bump its own validator.
+  renovate-config-validator at a pinned version in a Node container. It is the
+  one gate that runs through neither devbox nor a shared toolchain, so Renovate
+  can bump its own validator.
 
-### Lint actions & Security (compose sibling toolchains)
+### Toolchain Checks
 
-These gates compose a sibling toolchain directly rather than running through
-devbox, because their tools are not on the devbox PATH — the same pattern the
-release functions use for `goreleaser`.
+These functions compose a shared toolchain directly, because their tools are not
+on the devbox PATH.
 
 - `lint-actions` (+check) lints the GitHub Actions workflows by composing the
   `zizmor` toolchain. It pins `.github/zizmor.yaml` as the config path.
 - `security` (+check) scans source dependencies for known vulnerabilities by
   composing the `security` toolchain (Trivy). `security-source-sarif` and
-  `security-image-sarif` are the non-gating counterparts that emit SARIF for
-  GitHub Code Scanning; the image SARIF builds the runtime image the way a
-  release publishes it and surfaces OS-layer CVEs the source scan cannot see.
-- `lint-releaser` (+check) runs `goreleaser check` via the `goreleaser`
+  `security-image-sarif` do not fail on findings. They return SARIF files for
+  GitHub Code Scanning. `security-image-sarif` builds the runtime image the way
+  a release publishes it. The source scans leave out the `ci` directory, because
+  its modules never ship.
+- `lint-releaser` (+check) runs `goreleaser check` through the `goreleaser`
   toolchain.
 
-### Release pipeline (composes the goreleaser toolchain; see `build.go` + `publish.go`)
+### Release Pipeline
 
-The release pipeline builds the binaries with GoReleaser, then constructs and
-publishes the multi-arch runtime images natively via Dagger — GoReleaser's
-Docker support is skipped to avoid Docker-in-Docker. It composes the
-`goreleaser` toolchain directly, which carries the folded-in cosign signing and
-syft SBOM tooling (`with-cosign`/`with-syft`/`sign-keyless`).
+The release pipeline builds the binaries with GoReleaser, then builds the
+multi-arch runtime images with Dagger. It skips the Docker support of GoReleaser
+to avoid Docker-in-Docker. The `goreleaser` toolchain provides GoReleaser,
+cosign, and syft. The `image` toolchain sets the image metadata, publishes the
+images, and signs them.
 
-- `releaserBase` (private, in `build.go`) builds the release container: the
-  goreleaser Go base + cosign + syft, then mounts the source and bootstraps a
-  git repo via `ensure-git-repo` (now on the goreleaser toolchain).
-- `build` snapshot-cross-compiles the binaries (no publishing).
-  `binary` / `binary-snapshot` produce a single-platform binary the same way.
-- `release --tag=vX.Y.Z` runs GoReleaser for binaries/archives/SBOMs/signing,
-  creates the GitHub release, builds the multi-arch runtime image from the dist
-  binaries (scratch base + the go_template binary), publishes it natively via
-  Dagger, and signs the published digests with cosign keyless signing. Signing
-  is keyless (Sigstore Fulcio + Rekor): the workflow forwards the GitHub Actions
-  OIDC token; with no token the release is unsigned.
-- `publish-images` publishes pre-built runtime images under the supplied tags.
-- `release-dry-run` (non-+check) builds the snapshot, verifies each binary's
-  architecture matches its target platform, and constructs the runtime images.
-
-The container image build (scratch + binary) is the preserved release artifact.
+- `build` cross-compiles snapshot binaries without publishing. `binary` and
+  `binary-snapshot` produce a binary for one platform the same way.
+- `release --tag=vX.Y.Z` runs GoReleaser for binaries, archives, SBOMs, and
+  signatures, and creates the GitHub release. It then publishes the runtime
+  image (a scratch base and the go_template binary) and signs it. Signing is
+  keyless (Sigstore Fulcio and Rekor) and uses the OIDC token that the workflow
+  forwards. Without a token, the release is unsigned.
+- `publish-images` publishes the runtime images under the supplied tags.
+- `release-dry-run` builds the snapshot, verifies that the architecture of each
+  binary matches its target platform, and builds the runtime images. It is not
+  a check, so run it by hand.
 
 ## Layout
 
-- `main.go` defines the `Ci` module (Go module path `dagger/ci`), the check
-  functions that run via devbox, the version constants, and `Binary`.
-- `check.go` holds the remaining `+check` functions and the manual
-  `release-dry-run`.
-- `build.go` holds `Build`/`BinarySnapshot`/`BuildImages`, the runtime image
-  builders, and `releaserBase`.
-- `publish.go` holds `Release`/`PublishImages` and the image publish/sign
-  helpers.
-- Dependencies in `dagger.json`: the `devbox` toolchain (checks), the
-  `goreleaser` toolchain (release, carrying cosign + syft), the `security`
-  toolchain (the vulnerability scan), and the `zizmor` toolchain (the Actions
-  workflow lint), all referenced remotely from `github.com/MacroPower/x`.
-- The `tests/` submodule exercises the +check functions (build dist, image
-  metadata, lint-releaser, binary, lint-actions).
+- `main.go` defines the `Ci` module (Go module path `dagger/ci`), the version
+  constants, the devbox helpers, and `Binary`.
+- `check.go` holds the +check functions, the SARIF exports, and
+  `ReleaseDryRun`.
+- `build.go` holds the build functions, the runtime image builder, and
+  `releaserBase`, which assembles the release container.
+- `publish.go` holds `Release` and `PublishImages`.
+- `tests/` holds the integration tests of the build functions. Run them with
+  `task dagger:test`. They leave out the checks, which the `check` job in CI
+  runs.
+- The `ci` scope in the root `dagger.toml` lists the toolchains from
+  `github.com/MacroPower/x` under `clients`. `dagger.lock` pins the commit of
+  each toolchain.
+- `.gitattributes` lists the generated code. Commit it, because Dagger loads the
+  module from it. Run `dagger generate -y` after every edit of a Go file here.
+  The generated code holds doc comments and line numbers, so an edit of a
+  comment or an import can make it stale. The `generated` job in CI fails when
+  the generated code is stale.
+- The code calls the Dagger API through `dagger.io/dagger/core`, and it calls
+  each toolchain through its package in `internal/dagger/clients/`. The module
+  does not have a global `dag` client.
 
-The `engineVersion` in `dagger.json` is pinned in lockstep with the root
-`dagger.json` and with the CLI version in `.github/workflows`; bump them together
-via `task dagger:update VERSION=<tag>`.
+The Go SDK that `dagger.lock` pins sets the Dagger API version that the module
+targets. `task dagger:update VERSION=<tag>` bumps that SDK together with the CLI
+version in `.github/workflows` and the Dagger package in `devbox.json`. It also
+moves the toolchains to the latest commit of their repository.

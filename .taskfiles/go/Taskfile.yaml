@@ -16,11 +16,15 @@ tasks:
   # no-op `task check` skips them. lint and format additionally read
   # .golangci.yaml and depend on the golangci-lint binary, so devbox.lock is a
   # source (a Go or golangci-lint version bump invalidates their cache). tidy
-  # reads neither, so its sources stop at the module files.
+  # reads neither, so its sources stop at the module files. All four exclude
+  # ci, because the Dagger modules there are separate Go modules. `dagger
+  # generate` tidies them, and `task dagger:generate:check` fails when they are
+  # stale.
   lint:
     desc: Lints Go code with golangci-lint
     sources: &go-lint-sources
       - "**/*.go"
+      - exclude: "ci/**"
       - go.mod
       - go.sum
       - .golangci.yaml
@@ -36,6 +40,7 @@ tasks:
     desc: Tidies go.mod and go.sum
     sources: &go-tidy-sources
       - "**/*.go"
+      - exclude: "ci/**"
       - go.mod
       - go.sum
     cmd: go mod tidy

@@ -9,9 +9,33 @@ task format    # Format and tidy code, run generators
 task lint      # golangci-lint, go mod tidy check, prettier
 task test      # Run unit tests
 task check     # Local gate: lint + test (tools on the devbox PATH, no Dagger)
-task check:all # Everything CI runs (adds security + GitHub config + releaser, via Dagger)
-task build     # Cross-compile snapshot binaries + runtime images via Dagger
+task check:all # Everything CI runs (adds security + GitHub config + releaser + generated bindings, via Dagger)
+task build     # Cross-compile snapshot binaries via Dagger
 ```
+
+Devbox provides all required tools on PATH automatically.
+
+CI runs these same tasks inside the devbox environment via the `ci` Dagger
+module (`dagger check dag://ci/<task>`), so local and CI execute identical
+commands. Use the devbox tools directly for local work. Only the checks whose
+tools are not on the devbox PATH call Dagger locally. The commit-msg hook runs
+`commitlint` from devbox.
+
+The `ci` module composes the shared toolchains from github.com/MacroPower/x
+(devbox, goreleaser, image, security, zizmor). The root `dagger.toml` lists
+them, and `dagger.lock` pins their commits. The `ci/tests` module holds the
+integration tests of `ci`.
+
+```bash
+task dagger:generate:check           # Fail when the committed Dagger bindings are stale
+task dagger:test                     # Run the integration tests of the ci module
+task dagger:update VERSION=<tag>     # Bump every Dagger version pin, and move the toolchains to main
+```
+
+Dagger loads both modules from their committed generated code. After every edit
+of a Go file or a `go.mod` in `ci` or `ci/tests`, run `dagger generate -y` and
+commit the result. Renovate does not run the command, so run it on the branch of
+a Renovate pull request that fails the `generated` job.
 
 ## Code Style
 

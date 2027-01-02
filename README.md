@@ -6,12 +6,12 @@ A template for my Go projects.
 
 - Linting and formatting (golangci-lint v2, prettier).
 - Reproducible dev environment (devbox), auto-activated with direnv.
-- Dagger-based CI: every gate runs through the local `ci` toolchain
-  (`dagger call ci <task>`), composing shared toolchains from
-  [go.jacobcolvin.com/x][x] (devbox, goreleaser, security, zizmor).
+- CI on Dagger v1. Every gate is a check of the local `ci` module
+  (`dagger check dag://ci/<task>`), which composes shared toolchains from
+  [go.jacobcolvin.com/x][x] (devbox, goreleaser, image, security, zizmor).
 - Conventional-commit enforcement (commitlint + lefthook git hooks).
-- Build and release automation (goreleaser binaries plus Dagger-native
-  multi-arch images with cosign keyless signing).
+- Build and release automation (goreleaser binaries plus multi-arch images
+  that Dagger publishes, with cosign keyless signing).
 - Cobra command-line interface with [fang][fang]; structured logging and
   profiling from [go.jacobcolvin.com/x][x].
 - Taskfile with format, lint, test, check, and build targets.

@@ -8,31 +8,45 @@ vars:
   NIX_CLONE: .tmp/dagger-nix
 
 tasks:
+  # test is not fingerprinted with `sources`. The content-addressed cache of
+  # Dagger already skips the steps whose inputs did not change.
+  test:
+    desc: Runs the integration tests of the ci module via Dagger
+    cmd: dagger api call -m ci/tests all
+
+  generate:check:
+    desc: Verifies that the committed Dagger bindings are up to date
+    cmd: dagger check WorkspaceSDK.generate.stale
+
   update:
     desc: Updates the Dagger version pins and regenerates all modules
     summary: |
-      Updates every Dagger version pin in lockstep: the engineVersion in
-      each dagger.json, the CLI version passed to dagger-for-github in
-      workflows, and the github:dagger/nix flake commit in devbox.json.
-      Then reinstalls the devbox environment and reruns dagger develop in
-      every module so generated code matches the new engine.
+      Updates every Dagger CLI pin in lockstep: the version passed to
+      dagger-for-github in workflows, and the github:dagger/nix flake commit
+      in devbox.json. Then reinstalls the devbox environment, refreshes the Go
+      SDK pin in dagger.lock, and regenerates the committed code of every
+      module. The Go SDK release sets the API version that the modules target,
+      and generation writes that version to each module.
 
-      Run `task check` afterwards to verify the upgrade.
+      The lock refresh also moves the toolchains to the latest commit on the
+      main branch of github.com/MacroPower/x, and it refreshes the digest of
+      each image that a module names only by its tag. To move the toolchains
+      without a new Dagger version, run `dagger lock update --no-generate` and
+      `dagger generate -y`.
+
+      Run `task check:all` and `task dagger:test` afterwards to verify the
+      upgrade.
 
       Args:
-        VERSION: Dagger version tag (required), e.g. v0.21.4
+        VERSION: Dagger version tag (required), such as v1.0.0
     requires:
       vars: [VERSION]
     preconditions:
       - sh: echo '{{.VERSION}}' | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
-        msg: "VERSION must be a full tag like v0.21.4."
+        msg: "VERSION must be a full tag like v1.0.0."
     vars:
-      DAGGER_JSON:
-        sh: git ls-files '*dagger.json'
       WORKFLOWS:
         sh: git ls-files '.github/workflows/*.yaml'
-      MODULES:
-        sh: git ls-files '*dagger.json' | xargs grep -l '"sdk"' | xargs -n1 dirname
     cmds:
       # The flake repo has no tags, so resolve VERSION to the commit on
       # main whose release message published it.
@@ -46,16 +60,13 @@ tasks:
         fi
         sed -i.bak "s|github:dagger/nix/[0-9a-f]*#|github:dagger/nix/${sha}#|g" devbox.json
         rm -f devbox.json.bak
-      - for: { var: DAGGER_JSON, split: "\n" }
-        cmd: >-
-          sed -i.bak 's|"engineVersion": "v[^"]*"|"engineVersion": "{{.VERSION}}"|'
-          {{.ITEM}} && rm -f {{.ITEM}}.bak
-      # Only dagger-for-github pins a quoted v-prefixed version input.
+      # Only dagger-for-github pins a quoted v-prefixed version input. Renovate
+      # does not update it.
       - for: { var: WORKFLOWS, split: "\n" }
         cmd: >-
           sed -i.bak 's|version: "v[0-9][^"]*"|version: "{{.VERSION}}"|'
           {{.ITEM}} && rm -f {{.ITEM}}.bak
       - devbox install
       - devbox run -- dagger version
-      - for: { var: MODULES, split: "\n" }
-        cmd: devbox run -- dagger develop -m {{.ITEM}}
+      - devbox run -- dagger lock update --no-generate
+      - devbox run -- dagger generate -y

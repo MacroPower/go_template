@@ -39,18 +39,19 @@ tasks:
     desc: Runs all docs targets
     deps: [go:docs]
 
-  # check is the fast local gate: lint and test invoke their tools straight off
-  # the devbox PATH, so it needs no Dagger engine. check:ci adds the gates whose
-  # tools (Trivy, zizmor, renovate-config-validator, goreleaser) are not on the
-  # devbox PATH and so run through Dagger. check:all is the union -- the full set
-  # CI runs, mirrored by the validate.yaml matrix.
+  # check is the fast local gate. lint and test invoke their tools straight off
+  # the devbox PATH, so check does not need a Dagger engine. check:ci adds the
+  # gates that run through Dagger. Trivy, zizmor, renovate-config-validator, and
+  # goreleaser are not on the devbox PATH, and Dagger itself checks that the
+  # generated bindings are up to date. check:all runs check and check:ci, so it
+  # matches the `check` matrix and the `generated` job in validate.yaml.
   check:
     desc: Runs the local checks using devbox
     deps: [lint, test]
 
   check:ci:
     desc: Runs the Dagger-backed checks
-    deps: [security:scan, gh:lint, release:check]
+    deps: [security:scan, gh:lint, release:check, dagger:generate:check]
 
   check:all:
     desc: Runs every check, local and Dagger-backed
@@ -62,9 +63,9 @@ tasks:
       - task: security:scan
 
   build:
-    desc: Builds binaries via Dagger
+    desc: Builds all binaries via Dagger (snapshot, writes to ./dist)
     cmds:
-      - dagger call ci build --output=./dist
+      - task: release:snapshot
 
   release:
     desc: Runs full release via Dagger
@@ -72,12 +73,12 @@ tasks:
       vars: [GITHUB_TOKEN, TAG, REGISTRY_USERNAME, REGISTRY_PASSWORD]
     cmds:
       - >-
-        dagger call ci release
+        dagger api call ci release
         --github-token=env://GITHUB_TOKEN
         --registry-username={{.REGISTRY_USERNAME}}
         --registry-password=env://REGISTRY_PASSWORD
         --tag={{.TAG}}
-        --output=./dist
+        dist --output=./dist
 
   pre-commit:
     desc: Runs all pre-commit targets
