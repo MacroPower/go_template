@@ -6,6 +6,14 @@ shopt: [globstar]
 # Go tasks call the local toolchain (go, golangci-lint) directly; devbox
 # provides both on PATH. go_template is a single Go module, so the package set
 # is the module-relative ./... pattern.
+
+# Without -trimpath, the cache key of each package holds the path of its
+# checkout. Each new git worktree then compiles every package and runs every
+# test again. With the flag, a worktree reuses the builds of the others, and
+# the cached result of each test that does not read a file of the repository.
+env:
+  GOFLAGS: -trimpath
+
 vars:
   GO_PKGS: ./...
   TEST_TIMEOUT: 30m

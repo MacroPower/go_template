@@ -20,6 +20,14 @@ The fix of the `fieldalignment` check of govet reorders the fields of a struct
 and deletes their comments. `task format` passes the flag. When `task lint`
 reports `fieldalignment`, reorder the fields by hand and keep their comments.
 
+The Go tasks set `GOFLAGS=-trimpath`, so that git worktrees share builds and
+test results. To share them with a direct `go test` too, pass the same flags as
+`task test`:
+
+```bash
+GOFLAGS=-trimpath go test -race ./cmd/go_template
+```
+
 CI runs these same tasks inside the devbox environment via the `ci` Dagger
 module (`dagger check dag://ci/<task>`), so local and CI execute identical
 commands. Use the devbox tools directly for local work. Only the checks whose
