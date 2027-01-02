@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	goreleaserVersion = "v2.16.0" // renovate: datasource=github-releases depName=goreleaser/goreleaser
+	goreleaserVersion = "v2.20.7" // renovate: datasource=github-releases depName=goreleaser/goreleaser
 
 	// cacheNamespace prefixes this module's cache volumes.
 	cacheNamespace = "github.com/MacroPower/go_template/ci"
